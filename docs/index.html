@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>poc-self-node 操作流程說明</title>
+<style>
+  :root {
+    --bg: #fbfbf9; --fg: #1d1d1b; --muted: #5f5f5a; --line: #e2e1dc; --panel: #f2f1ec;
+    --accent: #2f5d8a; --accent-soft: #e4edf6; --warn: #8a5a12; --warn-soft: #fbf1dc;
+    --ok: #2e6b3f; --code: #f0efe9; --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --fg: #e8e7e2; --muted: #a3a29b; --line: #33322f; --panel: #1f1f1d;
+      --accent: #8bb4dc; --accent-soft: #1f2c39; --warn: #e2b866; --warn-soft: #33291a;
+      --ok: #8cc79c; --code: #232320;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.7 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 48px 24px 96px; }
+  header h1 { font-size: 30px; line-height: 1.3; margin: 0 0 8px; letter-spacing: .01em; }
+  header p { color: var(--muted); margin: 0; }
+  nav.toc { margin: 28px 0 8px; padding: 16px 20px; background: var(--panel); border-radius: 10px; }
+  nav.toc ol { margin: 0; padding-left: 20px; columns: 2; column-gap: 32px; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  h2 { font-size: 22px; margin: 56px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 28px 0 8px; }
+  p { margin: 10px 0; }
+  code { font-family: var(--mono); font-size: .9em; background: var(--code); padding: 1px 6px; border-radius: 4px; }
+  pre { font-family: var(--mono); font-size: 14px; line-height: 1.55; background: var(--code); border: 1px solid var(--line);
+    border-radius: 8px; padding: 14px 16px; overflow-x: auto; margin: 10px 0 16px; position: relative; }
+  pre code { background: none; padding: 0; }
+  .copy { position: absolute; top: 8px; right: 8px; font: 12px/1 system-ui, sans-serif; color: var(--muted);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; cursor: pointer; }
+  .copy:hover { color: var(--fg); }
+  .note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+  .tip { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; margin: 10px 0 18px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tabs { display: flex; gap: 6px; margin: 14px 0 0; }
+  .tabs button { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+    padding: 6px 14px; border-radius: 8px 8px 0 0; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--code); border-bottom-color: var(--code); font-weight: 600; }
+  .tabpanel { display: none; } .tabpanel.on { display: block; } .tabpanel pre { margin-top: 0; border-top-left-radius: 0; }
+  /* flow */
+  .flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 18px 0; }
+  .lane { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: var(--panel); }
+  .lane h4 { margin: 0 0 2px; font-size: 15px; }
+  .lane .sub { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+  .lane ol { list-style: none; margin: 0; padding: 0; }
+  .lane li { position: relative; font-size: 13.5px; line-height: 1.45; padding: 8px 10px; margin: 0 0 14px;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+  .lane li:not(:last-child)::after { content: ""; position: absolute; left: 50%; bottom: -12px; width: 1px; height: 10px; background: var(--muted); }
+  .lane li.lock { border-color: var(--warn); }
+  .lane li.rpc::before { content: "RPC"; float: right; font: 600 10px/1 var(--mono); color: var(--accent);
+    border: 1px solid var(--accent); border-radius: 4px; padding: 3px 4px; margin-left: 6px; }
+  .legend { font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-block; width: 10px; height: 10px; border: 1px solid var(--warn); border-radius: 2px; margin: 0 4px 0 0; vertical-align: -1px; }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 40px; margin: 0 0 6px; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 2px; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent); color: var(--bg); font: 600 13px/26px system-ui, sans-serif; text-align: center; }
+  footer { margin-top: 64px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 760px) { .flow { grid-template-columns: 1fr; } nav.toc ol { columns: 1; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>poc-self-node 操作流程說明</h1>
+  <p>在自己的電腦上架一條本機測試鏈，跑 x402 facilitator 原型，比較三種結算設計的 TPS、延遲與 RPC 用量。2026-12-25 版。</p>
+</header>
+
+<div class="note"><strong>只在本機測試鏈使用。</strong> 程式用 anvil 公開的測試私鑰部署合約，並用 <code>anvil_setBalance</code> 灌 gas 費。不要把它指到 mainnet，也不要放進任何真的金鑰。<code>MockUSDC</code> 與 <code>X402BatchSettler</code> 都未經審查。</div>
+
+<nav class="toc" aria-label="目錄">
+  <ol>
+    <li><a href="#overview">整體流程</a></li>
+    <li><a href="#prereq">安裝環境</a></li>
+    <li><a href="#contracts">編譯合約</a></li>
+    <li><a href="#build">編譯 facilitator</a></li>
+    <li><a href="#node">啟動本機節點</a></li>
+    <li><a href="#run">跑單組壓測</a></li>
+    <li><a href="#modes">三種模式在做什麼</a></li>
+    <li><a href="#bench">跑整組壓測</a></li>
+    <li><a href="#results">讀結果</a></li>
+    <li><a href="#trouble">常見問題</a></li>
+  </ol>
+</nav>
+
+<h2 id="overview">1. 整體流程</h2>
+<ol class="steps">
+  <li>安裝 Go、Node.js、Foundry（anvil）。</li>
+  <li>用 solc-js 編譯 <code>MockUSDC</code> 與 <code>X402BatchSettler</code>，產生 <code>contracts/out/*.json</code>（資料夾裡已附一份，沒改合約可以跳過）。</li>
+  <li>編譯 Go 寫的 facilitator，得到 <code>bin/poc-facilitator</code>。</li>
+  <li>開一個 anvil 節點，設定區塊時間與 gas limit。</li>
+  <li>執行 facilitator：它會自己部署合約、建立 wallet pool 與付款人、預簽授權，再以固定速率送付款並量測。</li>
+  <li>看終端機輸出或 <code>results/*.json</code>，比較三種模式。</li>
+</ol>
+
+<h3>資料夾</h3>
+<table>
+  <tr><th>路徑</th><th>內容</th></tr>
+  <tr><td><code>contracts/src/MockUSDC.sol</code></td><td>ERC-20 加 EIP-3009 <code>transferWithAuthorization</code>，會真的驗 EIP-712 簽章</td></tr>
+  <tr><td><code>contracts/src/vendor/</code></td><td><code>X402BatchSettler</code> 與介面，從 <code>batch-settlement-contract</code> 原檔複製，未修改</td></tr>
+  <tr><td><code>contracts/script/compile.mjs</code></td><td>solc-js 編譯腳本</td></tr>
+  <tr><td><code>facilitator/</code></td><td>Go 原型：<code>main.go</code>（壓測與統計）、<code>modes.go</code>（三種模式）、<code>watcher.go</code>（共用區塊 watcher）、<code>chain.go</code>（部署與簽章）、<code>rpccount.go</code>（RPC 計數）</td></tr>
+  <tr><td><code>scripts/bench.sh</code></td><td>12 組壓測矩陣</td></tr>
+  <tr><td><code>results/</code></td><td>2026-12-24 跑出的 JSON 結果</td></tr>
+</table>
+
+<h2 id="prereq">2. 安裝環境</h2>
+<table>
+  <tr><th>工具</th><th>版本</th><th>用途</th></tr>
+  <tr><td>Go</td><td>1.24 以上</td><td>編譯 facilitator</td></tr>
+  <tr><td>Node.js</td><td>18 以上</td><td>用 solc-js 編譯合約</td></tr>
+  <tr><td>Foundry</td><td>測試用的是 1.5.1</td><td>只需要 <code>anvil</code>（本機節點）</td></tr>
+  <tr><td>Git Bash 或 WSL2</td><td>Windows 才需要</td><td>跑 <code>scripts/bench.sh</code></td></tr>
+</table>
+<div class="tabs" role="tablist" data-group="install">
+  <button role="tab" aria-selected="true" data-tab="install-win">Windows（PowerShell）</button>
+  <button role="tab" aria-selected="false" data-tab="install-nix">macOS／Linux／WSL</button>
+</div>
+<div class="tabpanel on" id="install-win"><pre><code>winget install GoLang.Go OpenJS.NodeJS.LTS Git.Git
+# Foundry：在 Git Bash 裡執行（官方建議 Windows 用 Git Bash 或 WSL）
+curl -L https://foundry.paradigm.xyz | bash
+foundryup
+anvil --version</code></pre></div>
+<div class="tabpanel" id="install-nix"><pre><code># Go 與 Node 用系統套件管理器或官方安裝檔
+curl -L https://foundry.paradigm.xyz | bash
+foundryup
+go version &amp;&amp; node --version &amp;&amp; anvil --version</code></pre></div>
+
+<h2 id="contracts">3. 編譯合約</h2>
+<p><code>contracts/out/</code> 已經有編好的 ABI 與 bytecode。改了合約才需要重編：</p>
+<pre><code>cd contracts
+npm install --no-save solc@0.8.28
+node script/compile.mjs
+# 輸出：MockUSDC bytes 2535 / X402BatchSettler bytes 3063</code></pre>
+<p>設定與批次合約的 <code>foundry.toml</code> 相同：solc 0.8.28、Cancun、optimizer 200、不附 CBOR metadata。</p>
+
+<h2 id="build">4. 編譯 facilitator</h2>
+<div class="tabs" role="tablist" data-group="build">
+  <button role="tab" aria-selected="true" data-tab="build-win">Windows</button>
+  <button role="tab" aria-selected="false" data-tab="build-nix">macOS／Linux／WSL</button>
+</div>
+<div class="tabpanel on" id="build-win"><pre><code>cd facilitator
+go build -o ..\bin\poc-facilitator.exe .</code></pre></div>
+<div class="tabpanel" id="build-nix"><pre><code>make build        # 等同 cd facilitator &amp;&amp; go build -o ../bin/poc-facilitator .</code></pre></div>
+<p>第一次編譯會下載 go-ethereum（約 1.17 版），需要能連到 <code>proxy.golang.org</code>。</p>
+
+<h2 id="node">5. 啟動本機節點</h2>
+<p>另開一個終端機視窗，挑一種區塊設定：</p>
+<table>
+  <tr><th>模擬對象</th><th>指令</th></tr>
+  <tr><td>L1（12 秒、6,000 萬 gas）</td><td><code>anvil --block-time 12 --gas-limit 60000000</code></td></tr>
+  <tr><td>一般 L2（2 秒）</td><td><code>anvil --block-time 2 --gas-limit 60000000</code></td></tr>
+  <tr><td>快速 L2（0.2 秒）</td><td><code>anvil --block-time 0.2 --gas-limit 30000000</code></td></tr>
+</table>
+<p>anvil 預設在 <code>127.0.0.1:8545</code> 同時提供 HTTP 與 WebSocket。每跑一組最好重開 anvil，避免上一組留下的 pending 交易影響結果。</p>
+
+<h2 id="run">6. 跑單組壓測</h2>
+<p>回到專案根目錄執行。下面三行是同一個節點設定下的三種模式：</p>
+<pre><code># 現行設計：wallet 鎖到拿到 receipt
+bin/poc-facilitator -artifacts contracts/out -mode baseline -wallets 300 -rate 100 -duration 60s
+
+# 方案 A＋B：只鎖簽署與廣播、每 wallet 多筆 pending、共用 watcher
+bin/poc-facilitator -artifacts contracts/out -mode pipeline -wallets 20 -max-pending 16 -rate 100 -duration 60s
+
+# 方案 C：批次合約
+bin/poc-facilitator -artifacts contracts/out -mode batch -wallets 4 -batch-wait 250ms -rate 100 -duration 60s</code></pre>
+<p>Windows 把 <code>bin/poc-facilitator</code> 換成 <code>bin\poc-facilitator.exe</code>。加上 <code>-out results/my-run.json</code> 會另存結果。</p>
+
+<h3>參數</h3>
+<table>
+  <tr><th>參數</th><th>預設</th><th>意思</th></tr>
+  <tr><td><code>-mode</code></td><td>pipeline</td><td>baseline／pipeline／batch</td></tr>
+  <tr><td><code>-rpc</code>、<code>-ws</code></td><td>127.0.0.1:8545</td><td>節點的 HTTP 與 WebSocket 位址</td></tr>
+  <tr><td><code>-wallets</code></td><td>20</td><td>relayer EOA 數</td></tr>
+  <tr><td><code>-payers</code></td><td>200</td><td>模擬的付款人數</td></tr>
+  <tr><td><code>-rate</code></td><td>100</td><td>每秒送進幾筆付款（不等回應，固定速率）</td></tr>
+  <tr><td><code>-duration</code></td><td>60s</td><td>送多久</td></tr>
+  <tr><td><code>-poll</code></td><td>500ms</td><td>baseline 查 receipt 的間隔</td></tr>
+  <tr><td><code>-max-pending</code></td><td>16</td><td>pipeline／batch 每個 wallet 最多幾筆 pending</td></tr>
+  <tr><td><code>-batch-max</code></td><td>100</td><td>一批最多幾筆（合約上限 200）</td></tr>
+  <tr><td><code>-batch-wait</code></td><td>250ms</td><td>一筆付款最多等多久湊批</td></tr>
+  <tr><td><code>-timeout</code></td><td>180s</td><td>單筆最長等待確認時間</td></tr>
+</table>
+
+<h3>程式啟動後依序做的事</h3>
+<ol class="steps">
+  <li>用 anvil 測試帳號部署 <code>MockUSDC</code> 與 <code>X402BatchSettler</code>。</li>
+  <li>為每個付款人鑄 mUSDC；為每個 relayer wallet 灌 100 ETH。</li>
+  <li>預先簽好所有 EIP-3009 授權（隨機 32 bytes nonce），讓付款端簽章時間不算進量測。</li>
+  <li>pipeline／batch 會先訂閱 <code>newHeads</code>、讀一次每個 wallet 的 nonce、估一次 gas。</li>
+  <li>RPC 計數歸零，開始以固定速率送付款；每筆先 <code>Verify</code> 再 <code>Settle</code>，記錄從收到付款到確認上鏈的時間。</li>
+  <li>全部完成後印出 JSON 統計。</li>
+</ol>
+
+<h2 id="modes">7. 三種模式在做什麼</h2>
+<p>每一格是一個步驟。<span class="legend"><span></span>框線為黃色的步驟期間 wallet 被鎖住</span>；標 RPC 的步驟會打一次節點。</p>
+<div class="flow">
+  <div class="lane">
+    <h4>baseline</h4>
+    <div class="sub">每筆一個 wallet，鎖到確認</div>
+    <ol>
+      <li class="rpc">驗證：讀 3 次 code ＋ 1 次 simulation</li>
+      <li class="lock">取得 wallet（等不到 5 秒回 429）</li>
+      <li class="lock rpc">再讀 2 次 token code</li>
+      <li class="lock rpc">estimateGas、gasPrice、priorityFee</li>
+      <li class="lock rpc">查 latest 與 pending nonce</li>
+      <li class="lock rpc">簽署並送出</li>
+      <li class="lock rpc">每 0.5 秒查 blockNumber 與 receipt</li>
+      <li>拿到 receipt，放開 wallet，回覆成功</li>
+    </ol>
+  </div>
+  <div class="lane">
+    <h4>pipeline（方案 A＋B）</h4>
+    <div class="sub">只鎖簽署與廣播</div>
+    <ol>
+      <li>本地驗 EIP-712 簽章與期限</li>
+      <li class="rpc">1 次 simulation</li>
+      <li>挑 pending 未滿的 wallet</li>
+      <li class="lock">本地 nonce＋1、用快取 baseFee 簽署</li>
+      <li class="lock rpc">送出，放開 wallet</li>
+      <li>等共用 watcher 通知</li>
+      <li>watcher 每塊查 1 次 receipts，比對 tx hash，回覆成功</li>
+    </ol>
+  </div>
+  <div class="lane">
+    <h4>batch（方案 C）</h4>
+    <div class="sub">K 筆共用一筆交易</div>
+    <ol>
+      <li>本地驗 EIP-712 簽章與期限</li>
+      <li class="rpc">1 次 simulation</li>
+      <li>放進批次佇列</li>
+      <li>滿 K 筆或等滿 <code>-batch-wait</code> 就出批</li>
+      <li class="lock rpc">一個 wallet 送 <code>settleBatch</code>，放開 wallet</li>
+      <li>watcher 拿到 receipt</li>
+      <li>依 <code>ItemSettled</code>／<code>ItemSkipped</code> 事件逐筆回覆</li>
+    </ol>
+  </div>
+</div>
+<p>三種模式都在交付前確認上鏈。差別在 wallet 被鎖多久，以及確認是每筆自己查，還是整個 facilitator 每塊只查一次。</p>
+
+<h2 id="bench">8. 跑整組壓測</h2>
+<p>需要 bash（macOS、Linux、WSL 或 Git Bash），約 25 分鐘。腳本每組都會重開 anvil：</p>
+<pre><code>make bench
+# 或指定 anvil 與執行檔位置：
+ANVIL=/path/to/anvil BIN=./bin/poc-facilitator bash scripts/bench.sh
+# 縮短每組時間：
+DUR=20s bash scripts/bench.sh</code></pre>
+<p>每組結果寫進 <code>results/&lt;名稱&gt;.json</code>，執行記錄在 <code>logs/</code>。</p>
+
+<h2 id="results">9. 讀結果</h2>
+<table>
+  <tr><th>欄位</th><th>意思</th></tr>
+  <tr><td><code>outcomes</code></td><td>每種結果的筆數：ok、429（拿不到 wallet）、timeout、reverted、verify、send</td></tr>
+  <tr><td><code>success_rate</code></td><td>成功筆數 ÷ 送入筆數</td></tr>
+  <tr><td><code>throughput_tps</code></td><td>成功筆數 ÷ 從開始到最後一筆確認的秒數；含最後一塊的等待，12 秒區塊會偏低</td></tr>
+  <tr><td><code>latency_p50_s</code> 等</td><td>從收到付款到確認上鏈的延遲分位數</td></tr>
+  <tr><td><code>rpc_per_payment</code></td><td>量測期間所有 JSON-RPC 呼叫與 WebSocket 通知 ÷ 成功筆數</td></tr>
+  <tr><td><code>rpc_by_method</code></td><td>各 method 的呼叫次數，可直接乘上 RPC 供應商的單價</td></tr>
+  <tr><td><code>gas_per_payment</code></td><td>每筆 gasUsed；batch 為整批平攤</td></tr>
+  <tr><td><code>peak_pending_per_wallet</code></td><td>pipeline／batch 單一 wallet 最多同時幾筆 pending</td></tr>
+</table>
+
+<h3>2026-12-24 實測（4 vCPU 雲端容器，每組 60 秒）</h3>
+<table>
+  <tr><th>區塊</th><th>模式</th><th class="num">Wallet</th><th class="num">送入 TPS</th><th class="num">成功率</th><th class="num">P95（秒）</th><th class="num">RPC／筆</th><th class="num">gas／筆</th></tr>
+  <tr><td>12 秒</td><td>baseline</td><td class="num">600</td><td class="num">100</td><td class="num">58%</td><td class="num">16.7</td><td class="num">57.4</td><td class="num">65,124</td></tr>
+  <tr><td>12 秒</td><td>pipeline</td><td class="num">50</td><td class="num">100</td><td class="num">96%</td><td class="num">46.3</td><td class="num">2.0</td><td class="num">65,123</td></tr>
+  <tr><td>12 秒</td><td>batch</td><td class="num">4</td><td class="num">100</td><td class="num">100%</td><td class="num">12.1</td><td class="num">1.0</td><td class="num">48,966</td></tr>
+  <tr><td>2 秒</td><td>baseline</td><td class="num">50</td><td class="num">100</td><td class="num">28%</td><td class="num">6.5</td><td class="num">30.5</td><td class="num">65,130</td></tr>
+  <tr><td>2 秒</td><td>baseline</td><td class="num">300</td><td class="num">100</td><td class="num">100%</td><td class="num">2.0</td><td class="num">17.1</td><td class="num">65,122</td></tr>
+  <tr><td>2 秒</td><td>pipeline</td><td class="num">20</td><td class="num">100</td><td class="num">100%</td><td class="num">1.9</td><td class="num">2.0</td><td class="num">65,122</td></tr>
+  <tr><td>2 秒</td><td>batch</td><td class="num">4</td><td class="num">100</td><td class="num">100%</td><td class="num">2.1</td><td class="num">1.1</td><td class="num">49,821</td></tr>
+  <tr><td>2 秒</td><td>pipeline</td><td class="num">20</td><td class="num">300</td><td class="num">100%</td><td class="num">2.0</td><td class="num">2.0</td><td class="num">65,120</td></tr>
+  <tr><td>2 秒</td><td>batch</td><td class="num">4</td><td class="num">300</td><td class="num">100%</td><td class="num">2.1</td><td class="num">1.0</td><td class="num">49,059</td></tr>
+  <tr><td>0.2 秒</td><td>baseline</td><td class="num">50</td><td class="num">100</td><td class="num">99.5%</td><td class="num">2.16</td><td class="num">14.0</td><td class="num">65,122</td></tr>
+  <tr><td>0.2 秒</td><td>pipeline</td><td class="num">10</td><td class="num">100</td><td class="num">100%</td><td class="num">0.20</td><td class="num">2.1</td><td class="num">65,122</td></tr>
+  <tr><td>0.2 秒</td><td>batch</td><td class="num">2</td><td class="num">100</td><td class="num">100%</td><td class="num">0.35</td><td class="num">1.2</td><td class="num">50,101</td></tr>
+</table>
+<div class="tip">12 秒區塊時，逐筆結算一塊最多約 921 筆（6,000 萬 ÷ 65,124 gas），約 77 TPS，所以 pipeline 的 P95 會被排隊拉長；batch 每筆 48,966 gas，一塊可放約 1,225 筆。</div>
+
+<h2 id="trouble">10. 常見問題</h2>
+<table>
+  <tr><th>狀況</th><th>處理</th></tr>
+  <tr><td><code>dial tcp 127.0.0.1:8545: connect: connection refused</code></td><td>anvil 沒開，或開在別的 port；用 <code>-rpc</code>、<code>-ws</code> 指定</td></tr>
+  <tr><td>大量 429</td><td>wallet 不夠：baseline 加 <code>-wallets</code>，pipeline 加 <code>-wallets</code> 或 <code>-max-pending</code></td></tr>
+  <tr><td>大量 timeout</td><td>區塊 gas 滿了，交易在 mempool 排隊；調高 <code>--gas-limit</code> 或改用 batch</td></tr>
+  <tr><td><code>open ../contracts/out/MockUSDC.json</code> 找不到</td><td>在專案根目錄執行並加 <code>-artifacts contracts/out</code>，或先跑第 3 步</td></tr>
+  <tr><td>Windows 無法執行 <code>bench.sh</code></td><td>用 Git Bash 或 WSL；或照第 6 步手動一組一組跑</td></tr>
+  <tr><td>想接 Sepolia／Base Sepolia</td><td>要先改 <code>chain.go</code> 的 setup：改讀事先準備、有測試幣的 relayer 金鑰與已部署的 token 地址，拿掉 <code>anvil_setBalance</code></td></tr>
+</table>
+
+<h3>和真鏈的差異</h3>
+<ul>
+  <li>anvil 沒有 P2P、沒有 builder 競價，也沒有 geth txpool 每帳號 16 個 slot 的預設限制。</li>
+  <li>MockUSDC 的 gas 和正式 USDC（proxy＋黑名單檢查）不同。</li>
+  <li>延遲不含 HTTP 進出與 Redis 等共用狀態；nonce 存在單一程序記憶體，沒有多 pod 與 lease。</li>
+  <li>沒有模擬卡單、nonce gap、reorg 與 watcher 中斷後的補查。</li>
+</ul>
+
+<footer>poc-self-node · 只供本機測試鏈研究使用 · 2026-12-25</footer>
+</div>
+<script>
+  document.querySelectorAll('.tabs').forEach(function (bar) {
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-tab]'); if (!b) return;
+      bar.querySelectorAll('button').forEach(function (x) {
+        var on = x === b; x.setAttribute('aria-selected', on);
+        document.getElementById(x.dataset.tab).classList.toggle('on', on);
+      });
+    });
+  });
+  document.querySelectorAll('pre').forEach(function (pre) {
+    var btn = document.createElement('button'); btn.className = 'copy'; btn.type = 'button'; btn.textContent = '複製';
+    btn.addEventListener('click', function () {
+      navigator.clipboard.writeText(pre.querySelector('code').innerText).then(function () {
+        btn.textContent = '已複製'; setTimeout(function () { btn.textContent = '複製'; }, 1200);
+      });
+    });
+    pre.appendChild(btn);
+  });
+</script>
+</body>
+</html>

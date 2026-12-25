@@ -1,0 +1,49 @@
+{
+  "avg_batch_size": 20.54794520547945,
+  "avg_wallet_hold_s": 0,
+  "batch_wait_s": 0.2,
+  "batches": 292,
+  "blocks": 302,
+  "duration_s": 60,
+  "gas_per_payment": 50101.1685,
+  "label": "fast-batch-2w",
+  "latency_p50_s": 0.213069465,
+  "latency_p95_s": 0.348153121,
+  "latency_p99_s": 0.38494911,
+  "max_pending": 16,
+  "mode": "batch",
+  "offered_tps": 100,
+  "outcomes": {
+    "ok": 6000
+  },
+  "payments": 6000,
+  "peak_pending_per_wallet": 1,
+  "rpc_by_method": [
+    {
+      "method": "eth_call",
+      "count": 6000
+    },
+    {
+      "method": "eth_getBlockReceipts",
+      "count": 302
+    },
+    {
+      "method": "ws:newHeads notification",
+      "count": 302
+    },
+    {
+      "method": "eth_sendRawTransaction",
+      "count": 292
+    }
+  ],
+  "rpc_per_payment": 1.1493333333333333,
+  "rpc_per_second": 114.4952631862324,
+  "rpc_total": 6896,
+  "send_window_s": 59.990513903,
+  "success": 6000,
+  "success_rate": 1,
+  "throughput_tps": 99.61885563338981,
+  "wall_s": 60.229565906,
+  "wallets": 2,
+  "wallets_used": 2
+}
