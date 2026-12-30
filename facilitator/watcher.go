@@ -21,10 +21,12 @@ type Watcher struct {
 	baseFee atomic.Pointer[big.Int]
 	last    uint64
 	blocks  atomic.Int64
+	// headsOnly: only track the base fee; receipts come from eth_sendRawTransactionSync.
+	headsOnly bool
 }
 
-func startWatcher(ctx context.Context, c *Chain) *Watcher {
-	w := &Watcher{c: c, waiters: map[common.Hash]func(*types.Receipt){}}
+func startWatcher(ctx context.Context, c *Chain, headsOnly bool) *Watcher {
+	w := &Watcher{c: c, headsOnly: headsOnly, waiters: map[common.Hash]func(*types.Receipt){}}
 	h, err := c.eth.HeaderByNumber(ctx, nil)
 	must(err)
 	w.baseFee.Store(h.BaseFee)
@@ -63,6 +65,10 @@ func (w *Watcher) BaseFee() *big.Int { return w.baseFee.Load() }
 func (w *Watcher) onHead(ctx context.Context, h *types.Header) {
 	if h.BaseFee != nil {
 		w.baseFee.Store(h.BaseFee)
+	}
+	if w.headsOnly {
+		w.blocks.Add(1)
+		return
 	}
 	n := h.Number.Uint64()
 	for b := w.last + 1; b <= n; b++ { // also covers missed notifications

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"errors"
+	"log"
 	"math/big"
 	"sync"
 	"sync/atomic"
@@ -39,6 +40,7 @@ type Baseline struct {
 	mu      sync.Mutex
 	free    []*bWallet
 	timeout time.Duration
+	sync    *SyncSender // nil: eth_sendRawTransaction + polling
 }
 
 type bWallet struct {
@@ -46,8 +48,8 @@ type bWallet struct {
 	addr common.Address
 }
 
-func newBaseline(c *Chain, poll, timeout time.Duration) *Baseline {
-	b := &Baseline{c: c, poll: poll, timeout: timeout}
+func newBaseline(c *Chain, poll, timeout time.Duration, sync *SyncSender) *Baseline {
+	b := &Baseline{c: c, sync: sync, poll: poll, timeout: timeout}
 	for _, k := range c.relayers {
 		b.free = append(b.free, &bWallet{k, crypto.PubkeyToAddress(k.PublicKey)})
 	}
@@ -116,6 +118,20 @@ func (b *Baseline) Settle(ctx context.Context, p *Payment) Result {
 	}
 	feeCap := new(big.Int).Add(new(big.Int).Mul(gasPrice, big.NewInt(4)), tip)
 	tx, _ := types.SignNewTx(w.key, c.signer, &types.DynamicFeeTx{ChainID: c.chainID, Nonce: nonce, GasTipCap: tip, GasFeeCap: feeCap, Gas: gas * 12 / 10, To: &c.usdc, Data: data})
+	if b.sync != nil {
+		sctx, cancel := context.WithTimeout(ctx, b.timeout)
+		defer cancel()
+		r, err := b.sync.Send(sctx, tx)
+		switch {
+		case errors.Is(err, errRejected):
+			return Result{Code: "send", Hold: time.Since(t0)}
+		case err != nil:
+			return Result{Code: "timeout", Hold: time.Since(t0)}
+		case r.Status != 1:
+			return Result{Code: "reverted", Hold: time.Since(t0)}
+		}
+		return Result{OK: true, Code: "ok", GasUsed: r.GasUsed, Hold: time.Since(t0)}
+	}
 	if err := c.eth.SendTransaction(ctx, tx); err != nil {
 		return Result{Code: "send", Hold: time.Since(t0)}
 	}
@@ -146,7 +162,8 @@ type Pipeline struct {
 	gasSingle  uint64
 	rr         atomic.Uint64
 	timeout    time.Duration
-	codeOK     bool // token code cached at startup
+	codeOK     bool        // token code cached at startup
+	sync       *SyncSender // nil: eth_sendRawTransaction + Watcher
 }
 
 type pWallet struct {
@@ -159,8 +176,8 @@ type pWallet struct {
 	used    atomic.Bool
 }
 
-func newPipeline(ctx context.Context, c *Chain, w *Watcher, maxPending int, timeout time.Duration, sample *Payment) *Pipeline {
-	p := &Pipeline{c: c, w: w, maxPending: int32(maxPending), timeout: timeout}
+func newPipeline(ctx context.Context, c *Chain, w *Watcher, maxPending int, timeout time.Duration, sample *Payment, sync *SyncSender) *Pipeline {
+	p := &Pipeline{c: c, sync: sync, w: w, maxPending: int32(maxPending), timeout: timeout}
 	for _, k := range c.relayers {
 		a := crypto.PubkeyToAddress(k.PublicKey)
 		n, err := c.eth.PendingNonceAt(ctx, a) // once at startup / recovery only
@@ -199,6 +216,8 @@ func (p *Pipeline) fees() (tip, cap *big.Int) {
 
 // sendVia picks a wallet with spare pending slots, signs and broadcasts, and registers
 // onReceipt with the watcher. Returns the time the wallet lock was held.
+// With sync sending, broadcast and receipt are one call made after the wallet is unlocked, and
+// onReceipt gets nil if the node rejected the transaction.
 func (p *Pipeline) sendVia(ctx context.Context, to common.Address, data []byte, gas uint64, onReceipt func(*types.Receipt)) (time.Duration, error) {
 	deadline := time.Now().Add(5 * time.Second)
 	n := uint64(len(p.wallets))
@@ -228,6 +247,13 @@ func (p *Pipeline) sendVia(ctx context.Context, to common.Address, data []byte, 
 				w.peak.Store(pend)
 			}
 			w.used.Store(true)
+			if p.sync != nil {
+				w.nonce++
+				w.mu.Unlock()
+				hold := time.Since(t0)
+				go p.finishSync(ctx, w, tx, onReceipt)
+				return hold, nil
+			}
 			p.w.Register(tx.Hash(), func(r *types.Receipt) { w.pending.Add(-1); onReceipt(r) })
 			if err := p.c.eth.SendTransaction(ctx, tx); err != nil {
 				p.w.Unregister(tx.Hash())
@@ -248,6 +274,38 @@ func (p *Pipeline) sendVia(ctx context.Context, to common.Address, data []byte, 
 	return 0, errNoWallet
 }
 
+func (p *Pipeline) finishSync(ctx context.Context, w *pWallet, tx *types.Transaction, onReceipt func(*types.Receipt)) {
+	r, err := p.sync.Send(ctx, tx)
+	if err != nil && !errors.Is(err, errRejected) {
+		return // shutting down, outcome unknown
+	}
+	if err != nil {
+		log.Printf("sync send: %v", err)
+		p.freeNonce(ctx, w, tx.Nonce())
+	}
+	w.pending.Add(-1)
+	onReceipt(r)
+}
+
+// freeNonce reuses the nonce of a rejected transaction. If later nonces are already signed they
+// would wait behind the hole forever, so it is filled with an empty transfer to the wallet itself.
+func (p *Pipeline) freeNonce(ctx context.Context, w *pWallet, nonce uint64) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.nonce == nonce+1 {
+		w.nonce = nonce
+		return
+	}
+	tip, feeCap := p.fees()
+	tx, err := types.SignNewTx(w.key, p.c.signer, &types.DynamicFeeTx{ChainID: p.c.chainID, Nonce: nonce, GasTipCap: tip, GasFeeCap: feeCap, Gas: 21000, To: &w.addr})
+	if err == nil {
+		err = p.c.eth.SendTransaction(ctx, tx)
+	}
+	if err != nil {
+		log.Printf("fill nonce %d of %s: %v", nonce, w.addr, err)
+	}
+}
+
 func (p *Pipeline) Settle(ctx context.Context, pay *Payment) Result {
 	ch := make(chan *types.Receipt, 1)
 	hold, err := p.sendVia(ctx, p.c.usdc, p.c.twaCalldata(pay), p.gasSingle, func(r *types.Receipt) { ch <- r })
@@ -258,6 +316,9 @@ func (p *Pipeline) Settle(ctx context.Context, pay *Payment) Result {
 	}
 	select {
 	case r := <-ch:
+		if r == nil {
+			return Result{Code: "send", Hold: hold}
+		}
 		if r.Status != 1 {
 			return Result{Code: "reverted", Hold: hold}
 		}
