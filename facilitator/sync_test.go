@@ -35,6 +35,7 @@ type fakeNode struct {
 	noReceipt bool // a lookup never finds a receipt
 	dropPlain int  // drop the connection of this many eth_sendRawTransaction calls
 	plainRaws []string
+	refuse    []*rpcErr // the nth eth_sendRawTransaction call is refused with refuse[n]
 }
 
 func (f *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +73,11 @@ func (f *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.plain <= f.dropPlain {
 			panic(http.ErrAbortHandler)
 		}
-		out["result"] = common.Hash{}
+		if f.plain <= len(f.refuse) && f.refuse[f.plain-1] != nil {
+			out["error"] = f.refuse[f.plain-1]
+		} else {
+			out["result"] = common.Hash{}
+		}
 	default:
 		out["result"] = nil
 	}

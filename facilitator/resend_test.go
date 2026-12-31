@@ -58,7 +58,7 @@ func testPipeline(t *testing.T, f *fakeNode) (*Pipeline, *pWallet) {
 	bw.baseFee.Store(gwei(1))
 	k := deriveKey("t", 0)
 	w := &pWallet{key: k, addr: crypto.PubkeyToAddress(k.PublicKey), flights: map[uint64]*flight{}}
-	p := &Pipeline{c: s.c, w: bw, maxPending: 16, wallets: []*pWallet{w}, resend: &Resender{after: 20 * time.Millisecond, maxFee: gwei(200)}}
+	p := &Pipeline{c: s.c, w: bw, maxPending: 16, queue: 5 * time.Second, wallets: []*pWallet{w}, resend: &Resender{after: 20 * time.Millisecond, maxFee: gwei(200)}}
 	return p, w
 }
 
@@ -129,6 +129,41 @@ func TestLostAnswerKeepsNonce(t *testing.T) {
 	}
 }
 
+func TestRefusedFeeIsRetried(t *testing.T) {
+	low := &rpcErr{-32000, "max fee per gas less than block base fee"}
+	f := &fakeNode{noReceipt: true, refuse: []*rpcErr{low, low}}
+	p, w := testPipeline(t, f)
+	time.AfterFunc(50*time.Millisecond, func() { p.w.baseFee.Store(gwei(100)) }) // the next block
+	_, err := p.sendVia(context.Background(), common.Address{1}, nil, 21000, func(*types.Receipt) {})
+	if err != nil || f.plain != 3 || p.feeRetries.Load() != 2 {
+		t.Fatalf("err %v, sends %d", err, f.plain)
+	}
+	tx := w.flights[0].txs[0]
+	if w.nonce != 1 || len(w.flights) != 1 || w.pending.Load() != 1 || len(p.w.waiters) != 1 || tx.Nonce() != 0 || tx.GasFeeCap().Cmp(gwei(100)) < 0 {
+		t.Fatalf("one transaction with nonce 0 and the new fee expected: nonce %d, flights %d, cap %s", w.nonce, len(w.flights), tx.GasFeeCap())
+	}
+}
+
+func TestOtherRefusalIsNotRetried(t *testing.T) {
+	f := &fakeNode{noReceipt: true, refuse: []*rpcErr{{-32000, "insufficient funds"}}}
+	p, w := testPipeline(t, f)
+	_, err := p.sendVia(context.Background(), common.Address{1}, nil, 21000, func(*types.Receipt) {})
+	if err == nil || f.plain != 1 || len(w.flights) != 0 {
+		t.Fatalf("err %v, sends %d, flights %d", err, f.plain, len(w.flights))
+	}
+}
+
+func TestRefusedFeeGivesUp(t *testing.T) {
+	low := &rpcErr{-32000, "max fee per gas less than block base fee"}
+	f := &fakeNode{noReceipt: true, refuse: []*rpcErr{low, low, low, low, low, low, low, low}}
+	p, w := testPipeline(t, f)
+	p.queue = 250 * time.Millisecond
+	_, err := p.sendVia(context.Background(), common.Address{1}, nil, 21000, func(*types.Receipt) {})
+	if !feeTooLow(err) || len(w.flights) != 0 || w.pending.Load() != 0 {
+		t.Fatalf("err %v, flights %d", err, len(w.flights))
+	}
+}
+
 // TestStuckOnAnvil runs real payments on a real node. ANVIL=/path/to/anvil go test -run Anvil -v
 func TestStuckOnAnvil(t *testing.T) {
 	bin := os.Getenv("ANVIL")
@@ -160,9 +195,9 @@ func TestStuckOnAnvil(t *testing.T) {
 					var f Facilitator
 					n := 5
 					if mode == "baseline-async" || mode == "baseline-sync" {
-						f, n = newBaseline(c, 200*time.Millisecond, wait, ss, resend), 1
+						f, n = newBaseline(c, 200*time.Millisecond, wait, wait, ss, resend), 1
 					} else {
-						f = newPipeline(ctx, c, startWatcher(ctx, c, ss != nil), 16, wait, c.signPayment(c.payers[0], 1), ss, resend)
+						f = newPipeline(ctx, c, startWatcher(ctx, c, ss != nil), 16, wait, wait, c.signPayment(c.payers[0], 1), ss, resend)
 					}
 					must(c.rpc.CallContext(ctx, nil, "evm_setIntervalMining", 0)) // hold blocks while we cause the trouble
 					from := crypto.PubkeyToAddress(c.relayers[0].PublicKey)

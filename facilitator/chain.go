@@ -240,6 +240,10 @@ func (c *Chain) batchCalldata(ps []*Payment) []byte {
 	return data
 }
 
+func (c *Chain) payeeBalance(ctx context.Context) *big.Int {
+	return new(big.Int).SetBytes(c.call(ctx, c.usdc, c.usdcABI, "balanceOf", c.payee))
+}
+
 func must(err error) {
 	if err != nil {
 		panic(err)

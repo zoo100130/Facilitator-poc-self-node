@@ -7,6 +7,7 @@ import (
 	"log"
 	"math/big"
 	"sort"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -71,6 +72,12 @@ func (c *Chain) broadcast(ctx context.Context, tx *types.Transaction) (sent, uns
 		return true, false, nil
 	}
 	return false, re == nil, err
+}
+
+// feeTooLow: the node refused a transaction because its maxFeePerGas is below the current base fee.
+func feeTooLow(err error) bool {
+	var re rpc.Error
+	return errors.As(err, &re) && strings.Contains(strings.ToLower(re.Error()), "max fee per gas less than block base fee")
 }
 
 // findReceipt looks for the one version of a transaction that was mined. nil, nil: none yet.
