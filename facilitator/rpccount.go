@@ -15,6 +15,8 @@ type countingTransport struct {
 	base http.RoundTripper
 	mu   sync.Mutex
 	n    map[string]int64
+	open int64 // HTTP requests waiting for a response
+	peak int64
 }
 
 func newCountingTransport() *countingTransport {
@@ -32,6 +34,15 @@ func (c *countingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 			c.record(b)
 		}
 	}
+	c.mu.Lock()
+	c.open++
+	c.peak = max(c.peak, c.open)
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		c.open--
+		c.mu.Unlock()
+	}()
 	return c.base.RoundTrip(r)
 }
 
@@ -63,7 +74,14 @@ func (c *countingTransport) add(method string, k int64) {
 func (c *countingTransport) reset() {
 	c.mu.Lock()
 	c.n = map[string]int64{}
+	c.peak = c.open
 	c.mu.Unlock()
+}
+
+func (c *countingTransport) peakOpen() int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.peak
 }
 
 type methodCount struct {

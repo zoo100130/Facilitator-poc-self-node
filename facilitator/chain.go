@@ -114,6 +114,13 @@ func setupChain(ctx context.Context, httpURL, wsURL, artDir string, nPayers, nRe
 	return c
 }
 
+// connect points the measured traffic at another URL (e.g. a delay proxy) after a direct setup.
+func (c *Chain) connect(ctx context.Context, httpURL string) {
+	rc, err := rpc.DialOptions(ctx, httpURL, rpc.WithHTTPClient(httpClient(c.counter)))
+	must(err)
+	c.rpc, c.eth = rc, ethclient.NewClient(rc)
+}
+
 func (c *Chain) call(ctx context.Context, to common.Address, a abi.ABI, method string, args ...any) []byte {
 	data, err := a.Pack(method, args...)
 	must(err)

@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"math/big"
 	"os"
 	"sort"
 	"sync"
@@ -35,9 +36,29 @@ func main() {
 	maxBatch := flag.Int("batch-max", 100, "batch: max payments per settleBatch tx (contract cap 200)")
 	batchWait := flag.Duration("batch-wait", 250*time.Millisecond, "batch: max time a payment waits to join a batch")
 	timeout := flag.Duration("timeout", 180*time.Second, "per-payment settle timeout")
+	send := flag.String("send", "async", "async (eth_sendRawTransaction) | sync (EIP-7966 eth_sendRawTransactionSync); baseline and pipeline only")
+	syncTimeout := flag.Duration("sync-timeout", 6*time.Second, "send=sync: how long the node may wait for the receipt; keep it above the block time")
+	bumpAfter := flag.Duration("bump-after", 30*time.Second, "replace a transaction with a higher fee when its wallet made no progress for this long, and pause the wallet until then; 0 = never")
+	maxFeeGwei := flag.Int64("max-fee-gwei", 200, "highest maxFeePerGas a replacement may use")
+	setupRPC := flag.String("setup-rpc", "", "node HTTP URL for the unmeasured setup (default: same as -rpc)")
 	label := flag.String("label", "", "free text label stored in the JSON result")
 	out := flag.String("out", "", "write JSON result here")
 	flag.Parse()
+
+	if *send != "async" && *send != "sync" {
+		log.Fatalf("unknown send %q", *send)
+	}
+	if *send == "sync" && *mode == "batch" {
+		log.Fatal("-send sync supports baseline and pipeline only")
+	}
+	if *syncTimeout < time.Millisecond || *syncTimeout >= httpTimeout {
+		log.Fatalf("-sync-timeout must be between 1ms and the HTTP timeout (%s)", httpTimeout)
+	}
+
+	if *bumpAfter < 0 || *maxFeeGwei < 1 {
+		log.Fatal("-bump-after must not be negative and -max-fee-gwei must be at least 1")
+	}
+	resend := &Resender{after: *bumpAfter, maxFee: new(big.Int).Mul(big.NewInt(*maxFeeGwei), big.NewInt(1e9))}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -46,7 +67,21 @@ func main() {
 	if *mode == "baseline" {
 		ws = ""
 	}
-	c := setupChain(ctx, *httpURL, ws, *art, *payers, *wallets)
+	setupURL := *setupRPC
+	if setupURL == "" {
+		setupURL = *httpURL
+	}
+	c := setupChain(ctx, setupURL, ws, *art, *payers, *wallets)
+	if setupURL != *httpURL {
+		c.connect(ctx, *httpURL)
+	}
+	var ss *SyncSender
+	if *send == "sync" {
+		ss = &SyncSender{c: c, timeout: *syncTimeout, poll: *poll}
+		if err := ss.checkSupport(ctx); err != nil {
+			log.Fatal(err)
+		}
+	}
 
 	n := int(*rate * dur.Seconds())
 	pays := make([]*Payment, n)
@@ -64,10 +99,10 @@ func main() {
 	var watcher *Watcher
 	switch *mode {
 	case "baseline":
-		f = newBaseline(c, *poll, *timeout)
+		f = newBaseline(c, *poll, *timeout, ss, resend)
 	case "pipeline", "batch":
-		watcher = startWatcher(ctx, c)
-		pl = newPipeline(ctx, c, watcher, *maxPending, *timeout, samples[0])
+		watcher = startWatcher(ctx, c, ss != nil)
+		pl = newPipeline(ctx, c, watcher, *maxPending, *timeout, samples[0], ss, resend)
 		f = pl
 		if *mode == "batch" {
 			bt = newBatch(ctx, pl, *maxBatch, *batchWait, samples)
@@ -83,7 +118,7 @@ func main() {
 	startBlock, _ := c.eth.BlockNumber(ctx)
 	c.counter.reset()
 
-	log.Printf("run: mode=%s rate=%.0f/s duration=%s wallets=%d payments=%d", *mode, *rate, *dur, *wallets, n)
+	log.Printf("run: mode=%s send=%s rate=%.0f/s duration=%s wallets=%d payments=%d", *mode, *send, *rate, *dur, *wallets, n)
 	recs := make([]record, n)
 	var wg sync.WaitGroup
 	interval := time.Duration(float64(time.Second) / *rate)
@@ -137,7 +172,7 @@ func main() {
 	}
 	ok := len(lat)
 	res := map[string]any{
-		"label": *label, "mode": *mode, "offered_tps": *rate, "duration_s": dur.Seconds(),
+		"label": *label, "mode": *mode, "send": *send, "offered_tps": *rate, "duration_s": dur.Seconds(),
 		"wallets": *wallets, "payments": n, "outcomes": codes,
 		"success": ok, "success_rate": float64(ok) / float64(n),
 		"throughput_tps":    float64(ok) / lastOK.Sub(t0).Seconds(),
@@ -153,6 +188,18 @@ func main() {
 		"gas_per_payment":   float64(gasSum) / float64(max(ok, 1)),
 		"blocks":            endBlock - startBlock,
 		"avg_wallet_hold_s": holdSum.Seconds() / float64(max(n, 1)),
+	}
+	res["peak_open_http"] = c.counter.peakOpen()
+	if resend.on() {
+		res["bump_after_s"] = bumpAfter.Seconds()
+		res["bumps"] = resend.bumps.Load()
+		res["wallet_pauses"] = resend.pauses.Load()
+	}
+	if ss != nil {
+		res["sync_timeout_s"] = syncTimeout.Seconds()
+		res["sync_timeouts"] = ss.timeouts.Load()
+		res["sync_nonce_gap_retries"] = ss.gapRetries.Load()
+		res["sync_resends"] = ss.resends.Load()
 	}
 	if pl != nil {
 		used, peak := pl.walletStats()
