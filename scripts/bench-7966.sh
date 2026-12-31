@@ -27,7 +27,8 @@ run() { # block rtt mode send rep
   local name="b$1-rtt$2-$3-$4-r$5" gl=60000000 flags="-wallets 20 -max-pending 16"
   [ "$1" = 0.2 ] && gl=30000000
   [ "$3" = baseline ] && flags="-wallets 300"
-  echo "$(date +%T) $name"
+  [ -s "$OUT/$name.json" ] && return 0 # already measured: re-running the script resumes; delete a file to redo it
+  echo "$(date "+%F %T") $name"
   "$ANVIL" --block-time "$1" --gas-limit "$gl" --port "$PORT" --silent >"logs/eip7966/$name.anvil.log" 2>&1 & node_pid=$!
   "$PROXY" -listen "127.0.0.1:$PROXY_PORT" -target "127.0.0.1:$PORT" -rtt "$2ms" >"logs/eip7966/$name.proxy.log" 2>&1 & proxy_pid=$!
   sleep 2

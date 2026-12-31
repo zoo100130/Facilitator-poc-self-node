@@ -56,6 +56,8 @@ results/              每組壓測的 JSON 結果
 | `-rate` | 100 | 每秒送進幾筆付款（open loop） |
 | `-duration` | 60s | 送多久 |
 | `-poll` | 500ms | baseline 的 receipt polling 間隔 |
+| `-send` | async | baseline／pipeline 的送出方式；`sync` 用 EIP-7966 的 `eth_sendRawTransactionSync`，見 [`docs/eip-7966-report.md`](docs/eip-7966-report.md) |
+| `-sync-timeout` | 6s | `-send sync` 時節點最多等多久，要比出塊時間長 |
 | `-max-pending` | 16 | 每個 wallet 最多幾筆 pending |
 | `-batch-max` / `-batch-wait` | 100 / 250ms | 一批最多幾筆、最多等多久 |
 

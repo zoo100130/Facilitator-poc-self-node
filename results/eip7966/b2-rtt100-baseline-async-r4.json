@@ -1,0 +1,66 @@
+{
+  "avg_wallet_hold_s": 2.4774501964333333,
+  "blocks": 16,
+  "duration_s": 30,
+  "gas_per_payment": 65125.16,
+  "label": "b2-rtt100-baseline-async-r4",
+  "latency_p50_s": 2.8826907,
+  "latency_p95_s": 4.0699309,
+  "latency_p99_s": 4.665566,
+  "mode": "baseline",
+  "offered_tps": 100,
+  "outcomes": {
+    "ok": 3000
+  },
+  "payments": 3000,
+  "peak_open_http": 301,
+  "poll_s": 0.5,
+  "rpc_by_method": [
+    {
+      "method": "eth_getCode",
+      "count": 15000
+    },
+    {
+      "method": "eth_getTransactionCount",
+      "count": 6000
+    },
+    {
+      "method": "eth_blockNumber",
+      "count": 5954
+    },
+    {
+      "method": "eth_getTransactionReceipt",
+      "count": 5954
+    },
+    {
+      "method": "eth_call",
+      "count": 3000
+    },
+    {
+      "method": "eth_estimateGas",
+      "count": 3000
+    },
+    {
+      "method": "eth_gasPrice",
+      "count": 3000
+    },
+    {
+      "method": "eth_maxPriorityFeePerGas",
+      "count": 3000
+    },
+    {
+      "method": "eth_sendRawTransaction",
+      "count": 3000
+    }
+  ],
+  "rpc_per_payment": 15.969333333333333,
+  "rpc_per_second": 1479.7511629836288,
+  "rpc_total": 47908,
+  "send": "async",
+  "send_window_s": 29.9901545,
+  "success": 3000,
+  "success_rate": 1,
+  "throughput_tps": 92.66204994887882,
+  "wall_s": 32.3757137,
+  "wallets": 300
+}
