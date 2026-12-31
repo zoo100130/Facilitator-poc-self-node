@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"math/big"
 	"os"
 	"sort"
 	"sync"
@@ -37,6 +38,8 @@ func main() {
 	timeout := flag.Duration("timeout", 180*time.Second, "per-payment settle timeout")
 	send := flag.String("send", "async", "async (eth_sendRawTransaction) | sync (EIP-7966 eth_sendRawTransactionSync); baseline and pipeline only")
 	syncTimeout := flag.Duration("sync-timeout", 6*time.Second, "send=sync: how long the node may wait for the receipt; keep it above the block time")
+	bumpAfter := flag.Duration("bump-after", 30*time.Second, "replace a transaction with a higher fee when its wallet made no progress for this long, and pause the wallet until then; 0 = never")
+	maxFeeGwei := flag.Int64("max-fee-gwei", 200, "highest maxFeePerGas a replacement may use")
 	setupRPC := flag.String("setup-rpc", "", "node HTTP URL for the unmeasured setup (default: same as -rpc)")
 	label := flag.String("label", "", "free text label stored in the JSON result")
 	out := flag.String("out", "", "write JSON result here")
@@ -51,6 +54,11 @@ func main() {
 	if *syncTimeout < time.Millisecond || *syncTimeout >= httpTimeout {
 		log.Fatalf("-sync-timeout must be between 1ms and the HTTP timeout (%s)", httpTimeout)
 	}
+
+	if *bumpAfter < 0 || *maxFeeGwei < 1 {
+		log.Fatal("-bump-after must not be negative and -max-fee-gwei must be at least 1")
+	}
+	resend := &Resender{after: *bumpAfter, maxFee: new(big.Int).Mul(big.NewInt(*maxFeeGwei), big.NewInt(1e9))}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -91,10 +99,10 @@ func main() {
 	var watcher *Watcher
 	switch *mode {
 	case "baseline":
-		f = newBaseline(c, *poll, *timeout, ss)
+		f = newBaseline(c, *poll, *timeout, ss, resend)
 	case "pipeline", "batch":
 		watcher = startWatcher(ctx, c, ss != nil)
-		pl = newPipeline(ctx, c, watcher, *maxPending, *timeout, samples[0], ss)
+		pl = newPipeline(ctx, c, watcher, *maxPending, *timeout, samples[0], ss, resend)
 		f = pl
 		if *mode == "batch" {
 			bt = newBatch(ctx, pl, *maxBatch, *batchWait, samples)
@@ -182,6 +190,11 @@ func main() {
 		"avg_wallet_hold_s": holdSum.Seconds() / float64(max(n, 1)),
 	}
 	res["peak_open_http"] = c.counter.peakOpen()
+	if resend.on() {
+		res["bump_after_s"] = bumpAfter.Seconds()
+		res["bumps"] = resend.bumps.Load()
+		res["wallet_pauses"] = resend.pauses.Load()
+	}
 	if ss != nil {
 		res["sync_timeout_s"] = syncTimeout.Seconds()
 		res["sync_timeouts"] = ss.timeouts.Load()

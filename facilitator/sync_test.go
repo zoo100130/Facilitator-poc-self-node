@@ -31,6 +31,10 @@ type fakeNode struct {
 	raws    []string
 	lookups int
 	plain   int
+
+	noReceipt bool // a lookup never finds a receipt
+	dropPlain int  // drop the connection of this many eth_sendRawTransaction calls
+	plainRaws []string
 }
 
 func (f *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -59,11 +63,15 @@ func (f *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "eth_getTransactionReceipt":
 		f.lookups++
 		out["result"] = nil
-		if f.lookups > 1 {
+		if f.lookups > 1 && !f.noReceipt {
 			out["result"] = receipt
 		}
 	case "eth_sendRawTransaction":
 		f.plain++
+		f.plainRaws = append(f.plainRaws, q.Params[0].(string))
+		if f.plain <= f.dropPlain {
+			panic(http.ErrAbortHandler)
+		}
 		out["result"] = common.Hash{}
 	default:
 		out["result"] = nil
@@ -127,7 +135,7 @@ func TestFreeNonce(t *testing.T) {
 	w.baseFee.Store(big.NewInt(1))
 	k := deriveKey("t", 0)
 	p := &Pipeline{c: s.c, w: w}
-	pw := &pWallet{key: k, addr: crypto.PubkeyToAddress(k.PublicKey), nonce: 5}
+	pw := &pWallet{key: k, addr: crypto.PubkeyToAddress(k.PublicKey), nonce: 5, flights: map[uint64]*flight{}}
 	p.freeNonce(context.Background(), pw, 4)
 	if pw.nonce != 4 || f.plain != 0 {
 		t.Fatalf("last nonce should be reused: nonce %d, fills %d", pw.nonce, f.plain)

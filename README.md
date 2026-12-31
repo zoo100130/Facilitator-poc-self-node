@@ -58,12 +58,36 @@ results/              每組壓測的 JSON 結果
 | `-poll` | 500ms | baseline 的 receipt polling 間隔 |
 | `-send` | async | baseline／pipeline 的送出方式；`sync` 用 EIP-7966 的 `eth_sendRawTransactionSync`，見 [`docs/eip-7966-report.md`](docs/eip-7966-report.md) |
 | `-sync-timeout` | 6s | `-send sync` 時節點最多等多久，要比出塊時間長 |
+| `-bump-after` | 30s | wallet 這麼久沒有進展就視為卡單，用同一個 nonce 加價重送；`0` 關閉 |
+| `-max-fee-gwei` | 200 | 加價後 `maxFeePerGas` 的上限；到頂後只重送原交易，不再加價 |
 | `-max-pending` | 16 | 每個 wallet 最多幾筆 pending |
 | `-batch-max` / `-batch-wait` | 100 / 250ms | 一批最多幾筆、最多等多久 |
 
 輸出 JSON 欄位：`throughput_tps`（成功筆數 ÷ 從開始到最後一筆成功的秒數）、`latency_p50_s`／`p95`／`p99`、
 `rpc_per_payment`（量測期間所有 JSON-RPC 呼叫與 WebSocket 通知 ÷ 成功筆數）、`rpc_by_method`、
 `gas_per_payment`（batch 為整批 gasUsed 平攤）、`outcomes`（ok／429／timeout／reverted）。
+
+## 卡單加價重送
+
+三種模式都適用，`-send async` 和 `sync` 也都適用（batch 沿用 pipeline 的機制，沒有單獨測過）。
+
+1. wallet 最低的未上鏈 nonce 超過 `-bump-after` 沒有進展時，先用 hash 查所有版本的 receipt，確定還沒上鏈才處理。
+2. 暫停分派新付款給這個 wallet，用同一個 nonce、同一份 calldata 重簽，tip 和 fee cap 至少加 12.5%（節點一般要求 10%），並跟上目前行情。
+   後面的 nonce 若出價低於目前 base fee 也一起加價，其餘用原本的內容重新廣播。
+3. 任何一個版本上鏈都算這筆付款的結果，只回報一次。同一個 nonce 只會有一個版本上鏈，所以不會重複付款。
+4. 卡住的 nonce 都上鏈後，wallet 恢復接單。
+
+廣播時連線中斷不再當成失敗：nonce 保留，並重送同一筆已簽名的交易。
+付款回報 `timeout` 只代表等太久，之後仍可能上鏈，不可當成失敗重付。
+`-bump-after` 要明顯大於出塊時間。結果 JSON 的 `bumps` 是加價次數，`wallet_pauses` 是暫停次數。
+
+限制：in-flight 紀錄只在記憶體，程式重啟後不會接手舊的卡單；若 relayer 金鑰在別處也被使用、nonce 被外部交易用掉，
+該 wallet 會一直暫停到重啟。
+
+```bash
+cd facilitator
+ANVIL=/path/to/anvil go test -run Anvil -v .   # 在 8645 port 開 anvil，製造「交易被節點丟掉」和「base fee 暴漲」兩種卡單
+```
 
 ## 接到真的節點或測試網
 
