@@ -1,0 +1,205 @@
+{
+  "all_verified_s": 23.4259581,
+  "avg_wallet_hold_s": 2.5156165391000003,
+  "blocks": 26,
+  "bump_after_s": 30,
+  "bumps": 0,
+  "burst": 6000,
+  "drain_s": 51.9039666,
+  "gas_per_payment": 65122.22,
+  "label": "n6000-b2-baseline-300w-r1",
+  "latency_p50_s": 25.4614682,
+  "latency_p95_s": 49.7677717,
+  "latency_p99_s": 51.768769,
+  "mode": "baseline",
+  "outcomes": {
+    "ok": 6000
+  },
+  "payee_received_payments": 6000,
+  "payments": 6000,
+  "peak_open_http": 338,
+  "per_block": [
+    {
+      "block": 4,
+      "gas_used_pct": 14.029155,
+      "payments": 129
+    },
+    {
+      "block": 5,
+      "gas_used_pct": 27.024695,
+      "payments": 249
+    },
+    {
+      "block": 6,
+      "gas_used_pct": 8.682633333333333,
+      "payments": 80
+    },
+    {
+      "block": 7,
+      "gas_used_pct": 26.69897,
+      "payments": 246
+    },
+    {
+      "block": 8,
+      "gas_used_pct": 11.287313333333334,
+      "payments": 104
+    },
+    {
+      "block": 9,
+      "gas_used_pct": 30.823013333333332,
+      "payments": 284
+    },
+    {
+      "block": 10,
+      "gas_used_pct": 32.55966,
+      "payments": 300
+    },
+    {
+      "block": 11,
+      "gas_used_pct": 32.55984,
+      "payments": 300
+    },
+    {
+      "block": 12,
+      "gas_used_pct": 32.12535333333334,
+      "payments": 296
+    },
+    {
+      "block": 13,
+      "gas_used_pct": 32.55938,
+      "payments": 300
+    },
+    {
+      "block": 14,
+      "gas_used_pct": 32.55966,
+      "payments": 300
+    },
+    {
+      "block": 15,
+      "gas_used_pct": 32.233755,
+      "payments": 297
+    },
+    {
+      "block": 16,
+      "gas_used_pct": 32.55956,
+      "payments": 300
+    },
+    {
+      "block": 17,
+      "gas_used_pct": 32.55974,
+      "payments": 300
+    },
+    {
+      "block": 18,
+      "gas_used_pct": 32.342616666666665,
+      "payments": 298
+    },
+    {
+      "block": 19,
+      "gas_used_pct": 18.341701666666665,
+      "payments": 169
+    },
+    {
+      "block": 20,
+      "gas_used_pct": 19.427418333333332,
+      "payments": 179
+    },
+    {
+      "block": 21,
+      "gas_used_pct": 19.644341666666666,
+      "payments": 181
+    },
+    {
+      "block": 22,
+      "gas_used_pct": 15.086191666666666,
+      "payments": 139
+    },
+    {
+      "block": 23,
+      "gas_used_pct": 19.752943333333334,
+      "payments": 182
+    },
+    {
+      "block": 24,
+      "gas_used_pct": 13.457986666666667,
+      "payments": 124
+    },
+    {
+      "block": 25,
+      "gas_used_pct": 24.203071666666666,
+      "payments": 223
+    },
+    {
+      "block": 26,
+      "gas_used_pct": 26.156521666666666,
+      "payments": 241
+    },
+    {
+      "block": 27,
+      "gas_used_pct": 32.451098333333334,
+      "payments": 299
+    },
+    {
+      "block": 28,
+      "gas_used_pct": 32.5598,
+      "payments": 300
+    },
+    {
+      "block": 29,
+      "gas_used_pct": 19.53578,
+      "payments": 180
+    }
+  ],
+  "poll_s": 0.5,
+  "queue_wait_s": 3600,
+  "rpc_by_method": [
+    {
+      "method": "eth_getCode",
+      "count": 30000
+    },
+    {
+      "method": "eth_blockNumber",
+      "count": 12295
+    },
+    {
+      "method": "eth_getTransactionReceipt",
+      "count": 12295
+    },
+    {
+      "method": "eth_getTransactionCount",
+      "count": 12000
+    },
+    {
+      "method": "eth_gasPrice",
+      "count": 6000
+    },
+    {
+      "method": "eth_sendRawTransaction",
+      "count": 6000
+    },
+    {
+      "method": "eth_maxPriorityFeePerGas",
+      "count": 6000
+    },
+    {
+      "method": "eth_call",
+      "count": 6000
+    },
+    {
+      "method": "eth_estimateGas",
+      "count": 6000
+    }
+  ],
+  "rpc_per_payment": 16.098333333333333,
+  "rpc_per_second": 1860.9367708709956,
+  "rpc_total": 96590,
+  "send": "async",
+  "send_window_s": 0.3483542,
+  "settle_blocks": 26,
+  "success": 6000,
+  "success_rate": 1,
+  "throughput_tps": 115.59810151388315,
+  "wall_s": 51.9039666,
+  "wallet_pauses": 0,
+  "wallets": 300
+}

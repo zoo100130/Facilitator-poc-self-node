@@ -1,0 +1,102 @@
+{
+  "all_verified_s": 2.2676600000000002,
+  "avg_wallet_hold_s": 0.0016181264333333333,
+  "blocks": 9,
+  "bump_after_s": 30,
+  "bumps": 0,
+  "burst": 6000,
+  "drain_s": 17.5449951,
+  "gas_per_payment": 65122.328,
+  "label": "n6000-b2-single-1w-open-r2",
+  "latency_p50_s": 9.7539514,
+  "latency_p95_s": 15.6250397,
+  "latency_p99_s": 17.544464,
+  "max_pending": 100000,
+  "mode": "pipeline",
+  "outcomes": {
+    "ok": 6000
+  },
+  "payee_received_payments": 6000,
+  "payments": 6000,
+  "peak_open_http": 65,
+  "peak_pending_per_wallet": 1474,
+  "per_block": [
+    {
+      "block": 4,
+      "gas_used_pct": 6.757503333333333,
+      "payments": 62
+    },
+    {
+      "block": 5,
+      "gas_used_pct": 70.54502333333333,
+      "payments": 650
+    },
+    {
+      "block": 6,
+      "gas_used_pct": 99.84919333333333,
+      "payments": 920
+    },
+    {
+      "block": 7,
+      "gas_used_pct": 99.84951333333333,
+      "payments": 920
+    },
+    {
+      "block": 8,
+      "gas_used_pct": 99.85051333333334,
+      "payments": 920
+    },
+    {
+      "block": 9,
+      "gas_used_pct": 99.85027333333333,
+      "payments": 920
+    },
+    {
+      "block": 10,
+      "gas_used_pct": 99.85097333333333,
+      "payments": 920
+    },
+    {
+      "block": 11,
+      "gas_used_pct": 57.3051,
+      "payments": 528
+    },
+    {
+      "block": 12,
+      "gas_used_pct": 17.365186666666666,
+      "payments": 160
+    }
+  ],
+  "queue_wait_s": 3600,
+  "rpc_by_method": [
+    {
+      "method": "eth_call",
+      "count": 6000
+    },
+    {
+      "method": "eth_sendRawTransaction",
+      "count": 6000
+    },
+    {
+      "method": "eth_getBlockReceipts",
+      "count": 9
+    },
+    {
+      "method": "ws:newHeads notification",
+      "count": 9
+    }
+  ],
+  "rpc_per_payment": 2.003,
+  "rpc_per_second": 684.9816675069917,
+  "rpc_total": 12018,
+  "send": "async",
+  "send_window_s": 0.2298665,
+  "settle_blocks": 9,
+  "success": 6000,
+  "success_rate": 1,
+  "throughput_tps": 341.97786695306627,
+  "wall_s": 17.5449951,
+  "wallet_pauses": 0,
+  "wallets": 1,
+  "wallets_used": 1
+}

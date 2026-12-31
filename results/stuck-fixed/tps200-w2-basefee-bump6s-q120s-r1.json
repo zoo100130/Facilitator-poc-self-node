@@ -1,0 +1,109 @@
+{
+  "avg_batch_size": 50.847457627118644,
+  "avg_wallet_hold_s": 0,
+  "back_to_normal_s": 8.2858097,
+  "batch_wait_s": 0.25,
+  "batches": 236,
+  "blocks": 31,
+  "bump_after_s": 6,
+  "bumps": 7,
+  "duration_s": 60,
+  "fault": "basefee",
+  "fault_at_s": 21.0007809,
+  "fee_retries": 0,
+  "gas_per_payment": 49247.24316666667,
+  "label": "tps200-w2-basefee-bump6s-q120s-r1",
+  "latency_p50_s": 1.3564819,
+  "latency_p95_s": 5.3457774,
+  "latency_p99_s": 7.7454998,
+  "longest_stall_s": 8.3,
+  "max_pending": 16,
+  "mode": "batch",
+  "normal_max_latency_s": 2.3687812,
+  "offered_tps": 200,
+  "outcomes": {
+    "ok": 12000
+  },
+  "paid_once": 12000,
+  "paid_twice": 0,
+  "payee_received_payments": 12000,
+  "payments": 12000,
+  "peak_open_http": 42,
+  "peak_pending_per_wallet": 13,
+  "reported_wrong": 0,
+  "rpc_by_method": [
+    {
+      "method": "eth_call",
+      "count": 12000
+    },
+    {
+      "method": "eth_sendRawTransaction",
+      "count": 262
+    },
+    {
+      "method": "ws:newHeads notification",
+      "count": 31
+    },
+    {
+      "method": "eth_getBlockReceipts",
+      "count": 31
+    },
+    {
+      "method": "eth_getTransactionReceipt",
+      "count": 2
+    },
+    {
+      "method": "anvil_setNextBlockBaseFeePerGas",
+      "count": 1
+    }
+  ],
+  "rpc_per_payment": 1.02725,
+  "rpc_per_second": 201.6565251691072,
+  "rpc_total": 12327,
+  "send": "async",
+  "send_window_s": 59.9954757,
+  "settled_per_2s": [
+    202,
+    406,
+    405,
+    403,
+    354,
+    421,
+    407,
+    406,
+    406,
+    405,
+    0,
+    0,
+    0,
+    1162,
+    838,
+    356,
+    416,
+    406,
+    405,
+    406,
+    405,
+    405,
+    355,
+    416,
+    406,
+    407,
+    407,
+    404,
+    404,
+    405,
+    182
+  ],
+  "slow_payments": 1519,
+  "success": 12000,
+  "success_rate": 1,
+  "throughput_tps": 196.30715519017494,
+  "token_transfers": 12000,
+  "unpaid": 0,
+  "wall_s": 61.1286939,
+  "wallet_pauses": 2,
+  "wallets": 2,
+  "wallets_used": 2,
+  "worst_latency_s": 8.3395861
+}

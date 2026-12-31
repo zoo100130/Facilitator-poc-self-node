@@ -31,6 +31,12 @@ func main() {
 	payers := flag.Int("payers", 200, "simulated paying clients")
 	rate := flag.Float64("rate", 100, "offered load, payments per second (open loop)")
 	dur := flag.Duration("duration", 60*time.Second, "load duration")
+	burst := flag.Int("burst", 0, "send this many payments at once instead of -rate for -duration; 0 = off")
+	verifyWorkers := flag.Int("verify-workers", 64, "burst: how many payments are verified at the same time")
+	queueWait := flag.Duration("queue-wait", 5*time.Second, "how long a payment may wait for a free wallet before it gets 429")
+	faultKind := flag.String("fault", "", "make transactions get stuck during the run, local anvil only: dropped | basefee")
+	faultAt := flag.Duration("fault-at", 20*time.Second, "when the fault happens, from the start of the run")
+	faultGwei := flag.Int64("fault-gwei", 100, "fault=basefee: the new base fee")
 	poll := flag.Duration("poll", 500*time.Millisecond, "baseline: receipt polling interval")
 	maxPending := flag.Int("max-pending", 16, "pipeline/batch: max in-flight txs per wallet")
 	maxBatch := flag.Int("batch-max", 100, "batch: max payments per settleBatch tx (contract cap 200)")
@@ -58,6 +64,12 @@ func main() {
 	if *bumpAfter < 0 || *maxFeeGwei < 1 {
 		log.Fatal("-bump-after must not be negative and -max-fee-gwei must be at least 1")
 	}
+	if *burst < 0 || *verifyWorkers < 1 {
+		log.Fatal("-burst must not be negative and -verify-workers must be at least 1")
+	}
+	if *faultKind != "" && *faultKind != "dropped" && *faultKind != "basefee" {
+		log.Fatalf("unknown fault %q", *faultKind)
+	}
 	resend := &Resender{after: *bumpAfter, maxFee: new(big.Int).Mul(big.NewInt(*maxFeeGwei), big.NewInt(1e9))}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -84,6 +96,9 @@ func main() {
 	}
 
 	n := int(*rate * dur.Seconds())
+	if *burst > 0 {
+		n = *burst
+	}
 	pays := make([]*Payment, n)
 	for i := range pays {
 		pays[i] = c.signPayment(c.payers[i%len(c.payers)], 1000) // 0.001 mUSDC
@@ -99,10 +114,10 @@ func main() {
 	var watcher *Watcher
 	switch *mode {
 	case "baseline":
-		f = newBaseline(c, *poll, *timeout, ss, resend)
+		f = newBaseline(c, *poll, *timeout, *queueWait, ss, resend)
 	case "pipeline", "batch":
 		watcher = startWatcher(ctx, c, ss != nil)
-		pl = newPipeline(ctx, c, watcher, *maxPending, *timeout, samples[0], ss, resend)
+		pl = newPipeline(ctx, c, watcher, *maxPending, *timeout, *queueWait, samples[0], ss, resend)
 		f = pl
 		if *mode == "batch" {
 			bt = newBatch(ctx, pl, *maxBatch, *batchWait, samples)
@@ -116,23 +131,48 @@ func main() {
 		watcher.blocks.Store(0)
 	}
 	startBlock, _ := c.eth.BlockNumber(ctx)
+	payeeBefore := c.payeeBalance(ctx)
 	c.counter.reset()
 
-	log.Printf("run: mode=%s send=%s rate=%.0f/s duration=%s wallets=%d payments=%d", *mode, *send, *rate, *dur, *wallets, n)
+	if *burst > 0 {
+		log.Printf("run: mode=%s send=%s burst=%d wallets=%d", *mode, *send, n, *wallets)
+	} else {
+		log.Printf("run: mode=%s send=%s rate=%.0f/s duration=%s wallets=%d payments=%d", *mode, *send, *rate, *dur, *wallets, n)
+	}
 	recs := make([]record, n)
 	var wg sync.WaitGroup
+	verified := make([]time.Time, n)
+	slots := make(chan struct{}, *verifyWorkers)
 	interval := time.Duration(float64(time.Second) / *rate)
 	t0 := time.Now()
+	fault := &Fault{kind: *faultKind, fee: new(big.Int).Mul(big.NewInt(*faultGwei), big.NewInt(1e9))}
+	faultDone := make(chan struct{})
+	go func() {
+		defer close(faultDone)
+		if fault.kind != "" {
+			time.Sleep(time.Until(t0.Add(*faultAt)))
+			fault.inject(ctx, c)
+		}
+	}()
 	for i := 0; i < n; i++ {
 		target := t0.Add(time.Duration(i) * interval)
-		if d := time.Until(target); d > 0 {
+		if d := time.Until(target); *burst == 0 && d > 0 {
 			time.Sleep(d)
 		}
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
 			s := time.Now()
-			if err := f.Verify(ctx, pays[i]); err != nil {
+			if *burst > 0 {
+				s = t0 // the wait for a verify slot is part of the latency
+				slots <- struct{}{}
+			}
+			err := f.Verify(ctx, pays[i])
+			if *burst > 0 {
+				<-slots
+			}
+			verified[i] = time.Now()
+			if err != nil {
 				recs[i] = record{s, time.Now(), Result{Code: "verify"}}
 				return
 			}
@@ -142,9 +182,11 @@ func main() {
 	}
 	sendEnd := time.Since(t0)
 	wg.Wait()
+	<-faultDone
 	total := time.Since(t0)
 	rpcTotal, perMethod := c.counter.snapshot()
 	endBlock, _ := c.eth.BlockNumber(ctx)
+	received := new(big.Int).Sub(c.payeeBalance(ctx), payeeBefore)
 
 	// ---- stats
 	codes := map[string]int{}
@@ -152,12 +194,14 @@ func main() {
 	var gasSum uint64
 	var lastOK time.Time
 	var holdSum time.Duration
+	perBlock := map[uint64]int{}
 	for _, r := range recs {
 		codes[r.res.Code]++
 		holdSum += r.res.Hold
 		if r.res.OK {
 			lat = append(lat, r.end.Sub(r.start).Seconds())
 			gasSum += r.res.GasUsed
+			perBlock[r.res.Block]++
 			if r.end.After(lastOK) {
 				lastOK = r.end
 			}
@@ -189,6 +233,31 @@ func main() {
 		"blocks":            endBlock - startBlock,
 		"avg_wallet_hold_s": holdSum.Seconds() / float64(max(n, 1)),
 	}
+	// read from the token itself, so it does not depend on the bookkeeping above
+	res["payee_received_payments"] = float64(received.Int64()) / 1000
+	if *burst > 0 {
+		delete(res, "offered_tps")
+		delete(res, "duration_s")
+		res["burst"] = n
+		res["queue_wait_s"] = queueWait.Seconds()
+		var last time.Time
+		for _, t := range verified {
+			if t.After(last) {
+				last = t
+			}
+		}
+		res["all_verified_s"] = last.Sub(t0).Seconds()
+		res["drain_s"] = lastOK.Sub(t0).Seconds()
+		addBlockStats(ctx, c, res, perBlock)
+	}
+	addTimeline(res, t0, recs)
+	addPaidCheck(ctx, c, res, startBlock, pays, recs)
+	if fault.kind != "" {
+		addFaultStats(res, fault, t0, recs)
+		if fault.kind == "dropped" {
+			res["dropped_tx_never_mined"] = fault.droppedStillGone(ctx, c)
+		}
+	}
 	res["peak_open_http"] = c.counter.peakOpen()
 	if resend.on() {
 		res["bump_after_s"] = bumpAfter.Seconds()
@@ -205,6 +274,7 @@ func main() {
 		used, peak := pl.walletStats()
 		res["wallets_used"], res["peak_pending_per_wallet"] = used, peak
 		res["max_pending"] = *maxPending
+		res["fee_retries"] = pl.feeRetries.Load()
 	}
 	if bt != nil {
 		res["batches"] = bt.batches.Load()
@@ -219,4 +289,24 @@ func main() {
 	if *out != "" {
 		must(os.WriteFile(*out, b, 0o644))
 	}
+}
+
+// addBlockStats reports how many blocks the burst needed and how full they were. The block count
+// does not depend on when in the block interval the burst started, unlike drain_s.
+func addBlockStats(ctx context.Context, c *Chain, res map[string]any, perBlock map[uint64]int) {
+	if len(perBlock) == 0 {
+		return
+	}
+	first, last := ^uint64(0), uint64(0)
+	for b := range perBlock {
+		first, last = min(first, b), max(last, b)
+	}
+	var list []map[string]any
+	for b := first; b <= last; b++ {
+		h, err := c.eth.HeaderByNumber(ctx, new(big.Int).SetUint64(b))
+		must(err)
+		list = append(list, map[string]any{"block": b, "payments": perBlock[b], "gas_used_pct": 100 * float64(h.GasUsed) / float64(h.GasLimit)})
+	}
+	res["settle_blocks"] = last - first + 1
+	res["per_block"] = list
 }

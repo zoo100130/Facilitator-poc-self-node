@@ -21,6 +21,7 @@ type Result struct {
 	Code    string // ok, 429, reverted, timeout, verify, send
 	GasUsed uint64 // gas attributed to this payment
 	Hold    time.Duration
+	Block   uint64 // block that settled this payment
 }
 
 type Facilitator interface {
@@ -40,7 +41,8 @@ type Baseline struct {
 	mu      sync.Mutex
 	free    []*bWallet
 	timeout time.Duration
-	sync    *SyncSender // nil: eth_sendRawTransaction + polling
+	queue   time.Duration // 429 after waiting this long for a wallet
+	sync    *SyncSender   // nil: eth_sendRawTransaction + polling
 	resend  *Resender
 }
 
@@ -49,8 +51,8 @@ type bWallet struct {
 	addr common.Address
 }
 
-func newBaseline(c *Chain, poll, timeout time.Duration, sync *SyncSender, resend *Resender) *Baseline {
-	b := &Baseline{c: c, sync: sync, resend: resend, poll: poll, timeout: timeout}
+func newBaseline(c *Chain, poll, timeout, queue time.Duration, sync *SyncSender, resend *Resender) *Baseline {
+	b := &Baseline{c: c, sync: sync, resend: resend, poll: poll, timeout: timeout, queue: queue}
 	for _, k := range c.relayers {
 		b.free = append(b.free, &bWallet{k, crypto.PubkeyToAddress(k.PublicKey)})
 	}
@@ -73,7 +75,7 @@ func (b *Baseline) Verify(ctx context.Context, p *Payment) error {
 }
 
 func (b *Baseline) acquire() *bWallet {
-	deadline := time.Now().Add(5 * time.Second) // 429 after waiting 5 s for a wallet
+	deadline := time.Now().Add(b.queue)
 	for time.Now().Before(deadline) {
 		b.mu.Lock()
 		if n := len(b.free); n > 0 {
@@ -137,7 +139,7 @@ func (b *Baseline) Settle(ctx context.Context, p *Payment) Result {
 		case r.Status != 1:
 			ch <- Result{Code: "reverted", Hold: time.Since(t0)}
 		default:
-			ch <- Result{OK: true, Code: "ok", GasUsed: r.GasUsed, Hold: time.Since(t0)}
+			ch <- Result{OK: true, Code: "ok", GasUsed: r.GasUsed, Hold: time.Since(t0), Block: r.BlockNumber.Uint64()}
 		}
 	}()
 	select {
@@ -216,9 +218,11 @@ type Pipeline struct {
 	gasSingle  uint64
 	rr         atomic.Uint64
 	timeout    time.Duration
-	codeOK     bool        // token code cached at startup
-	sync       *SyncSender // nil: eth_sendRawTransaction + Watcher
+	queue      time.Duration // 429 after waiting this long for a wallet with a free slot
+	codeOK     bool          // token code cached at startup
+	sync       *SyncSender   // nil: eth_sendRawTransaction + Watcher
 	resend     *Resender
+	feeRetries atomic.Int64 // sends the node refused because the base fee had just risen
 }
 
 type pWallet struct {
@@ -236,8 +240,8 @@ type pWallet struct {
 	progress time.Time // when a nonce was last mined
 }
 
-func newPipeline(ctx context.Context, c *Chain, w *Watcher, maxPending int, timeout time.Duration, sample *Payment, sync *SyncSender, resend *Resender) *Pipeline {
-	p := &Pipeline{c: c, sync: sync, resend: resend, w: w, maxPending: int32(maxPending), timeout: timeout}
+func newPipeline(ctx context.Context, c *Chain, w *Watcher, maxPending int, timeout, queue time.Duration, sample *Payment, sync *SyncSender, resend *Resender) *Pipeline {
+	p := &Pipeline{c: c, sync: sync, resend: resend, w: w, maxPending: int32(maxPending), timeout: timeout, queue: queue}
 	for _, k := range c.relayers {
 		a := crypto.PubkeyToAddress(k.PublicKey)
 		n, err := c.eth.PendingNonceAt(ctx, a) // once at startup / recovery only
@@ -282,8 +286,10 @@ func (p *Pipeline) fees() (tip, cap *big.Int) {
 // With sync sending, broadcast and receipt are one call made after the wallet is unlocked, and
 // onReceipt gets nil if the node rejected the transaction.
 func (p *Pipeline) sendVia(ctx context.Context, to common.Address, data []byte, gas uint64, onReceipt func(*types.Receipt)) (time.Duration, error) {
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(p.queue)
 	n := uint64(len(p.wallets))
+	var feeErr error
+retry:
 	for time.Now().Before(deadline) {
 		start := p.rr.Add(1)
 		for i := uint64(0); i < n; i++ {
@@ -322,6 +328,16 @@ func (p *Pipeline) sendVia(ctx context.Context, to common.Address, data []byte, 
 					w.nonce = w.nextNonce(nn)
 				}
 				w.mu.Unlock()
+				if feeTooLow(err) {
+					// The base fee jumped and the node refused the transaction, so it is not on its
+					// way and its nonce is free again. Sign anew once the next block brings the new fee.
+					p.feeRetries.Add(1)
+					feeErr = err
+					if err := sleepCtx(ctx, 100*time.Millisecond); err != nil {
+						return 0, err
+					}
+					continue retry
+				}
 				return time.Since(t0), err
 			}
 			if unsure { // it may be in the mempool, so the nonce is used; watchStuck sends it again
@@ -334,6 +350,9 @@ func (p *Pipeline) sendVia(ctx context.Context, to common.Address, data []byte, 
 			return time.Since(t0), nil
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+	if feeErr != nil {
+		return 0, feeErr
 	}
 	return 0, errNoWallet
 }
@@ -409,7 +428,7 @@ func (p *Pipeline) Settle(ctx context.Context, pay *Payment) Result {
 		if r.Status != 1 {
 			return Result{Code: "reverted", Hold: hold}
 		}
-		return Result{OK: true, Code: "ok", GasUsed: r.GasUsed, Hold: hold}
+		return Result{OK: true, Code: "ok", GasUsed: r.GasUsed, Hold: hold, Block: r.BlockNumber.Uint64()}
 	case <-time.After(p.timeout):
 		return Result{Code: "timeout", Hold: hold}
 	}
@@ -532,7 +551,7 @@ func (b *Batch) flush(ctx context.Context, reqs []*batchReq) {
 			}
 			delete(byID, id)
 			if l.Topics[0] == b.topicOK {
-				r.res <- Result{OK: true, Code: "ok", GasUsed: per}
+				r.res <- Result{OK: true, Code: "ok", GasUsed: per, Block: rc.BlockNumber.Uint64()}
 			} else {
 				r.res <- Result{Code: "reverted"}
 			}
@@ -545,6 +564,8 @@ func (b *Batch) flush(ctx context.Context, reqs []*batchReq) {
 		code := "send"
 		if err == errNoWallet {
 			code = "429"
+		} else {
+			log.Printf("batch of %d not sent: %v", len(reqs), err)
 		}
 		for _, r := range reqs {
 			r.res <- Result{Code: code, Hold: hold}

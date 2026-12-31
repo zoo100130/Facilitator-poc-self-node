@@ -1,0 +1,107 @@
+{
+  "all_verified_s": 3.1320313,
+  "avg_wallet_hold_s": 0.0020482865333333335,
+  "blocks": 10,
+  "bump_after_s": 30,
+  "bumps": 0,
+  "burst": 6000,
+  "drain_s": 19.0254321,
+  "gas_per_payment": 65122.226,
+  "label": "n6000-b2-single-1w-open-r3",
+  "latency_p50_s": 11.3815464,
+  "latency_p95_s": 17.1010286,
+  "latency_p99_s": 19.0254321,
+  "max_pending": 100000,
+  "mode": "pipeline",
+  "outcomes": {
+    "ok": 6000
+  },
+  "payee_received_payments": 6000,
+  "payments": 6000,
+  "peak_open_http": 65,
+  "peak_pending_per_wallet": 1059,
+  "per_block": [
+    {
+      "block": 4,
+      "gas_used_pct": 6.214875,
+      "payments": 57
+    },
+    {
+      "block": 5,
+      "gas_used_pct": 7.597336666666667,
+      "payments": 70
+    },
+    {
+      "block": 6,
+      "gas_used_pct": 86.282805,
+      "payments": 795
+    },
+    {
+      "block": 7,
+      "gas_used_pct": 99.307705,
+      "payments": 915
+    },
+    {
+      "block": 8,
+      "gas_used_pct": 93.55479666666666,
+      "payments": 862
+    },
+    {
+      "block": 9,
+      "gas_used_pct": 99.84965333333334,
+      "payments": 920
+    },
+    {
+      "block": 10,
+      "gas_used_pct": 98.11234666666667,
+      "payments": 904
+    },
+    {
+      "block": 11,
+      "gas_used_pct": 80.20539166666667,
+      "payments": 739
+    },
+    {
+      "block": 12,
+      "gas_used_pct": 52.31306333333333,
+      "payments": 482
+    },
+    {
+      "block": 13,
+      "gas_used_pct": 27.784286666666667,
+      "payments": 256
+    }
+  ],
+  "queue_wait_s": 3600,
+  "rpc_by_method": [
+    {
+      "method": "eth_call",
+      "count": 6000
+    },
+    {
+      "method": "eth_sendRawTransaction",
+      "count": 6000
+    },
+    {
+      "method": "ws:newHeads notification",
+      "count": 10
+    },
+    {
+      "method": "eth_getBlockReceipts",
+      "count": 10
+    }
+  ],
+  "rpc_per_payment": 2.0033333333333334,
+  "rpc_per_second": 631.7859135509464,
+  "rpc_total": 12020,
+  "send": "async",
+  "send_window_s": 0.241311,
+  "settle_blocks": 10,
+  "success": 6000,
+  "success_rate": 1,
+  "throughput_tps": 315.36734453458223,
+  "wall_s": 19.0254321,
+  "wallet_pauses": 0,
+  "wallets": 1,
+  "wallets_used": 1
+}
