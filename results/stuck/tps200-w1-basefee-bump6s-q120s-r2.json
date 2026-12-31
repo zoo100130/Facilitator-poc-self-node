@@ -1,0 +1,113 @@
+{
+  "avg_batch_size": 51.06382978723404,
+  "avg_wallet_hold_s": 0.000015879166666666665,
+  "back_to_normal_s": 10.5922161,
+  "batch_wait_s": 0.25,
+  "batches": 235,
+  "blocks": 31,
+  "bump_after_s": 6,
+  "bumps": 7,
+  "duration_s": 60,
+  "fault": "basefee",
+  "fault_at_s": 20.0008346,
+  "gas_per_payment": 49244.70209205021,
+  "label": "tps200-w1-basefee-bump6s-q120s-r1",
+  "latency_p50_s": 1.4267617000000001,
+  "latency_p95_s": 5.5783318,
+  "latency_p99_s": 7.7280173,
+  "longest_stall_s": 8.1,
+  "max_pending": 16,
+  "mode": "batch",
+  "normal_max_latency_s": 2.4157992999999998,
+  "offered_tps": 200,
+  "outcomes": {
+    "ok": 11950,
+    "send": 50
+  },
+  "paid_once": 11950,
+  "paid_twice": 0,
+  "payee_received_payments": 11950,
+  "payments": 12000,
+  "peak_open_http": 37,
+  "peak_pending_per_wallet": 16,
+  "reported_wrong": 0,
+  "rpc_by_method": [
+    {
+      "method": "eth_call",
+      "count": 12000
+    },
+    {
+      "method": "eth_sendRawTransaction",
+      "count": 251
+    },
+    {
+      "method": "ws:newHeads notification",
+      "count": 31
+    },
+    {
+      "method": "eth_getBlockReceipts",
+      "count": 31
+    },
+    {
+      "method": "anvil_setNextBlockBaseFeePerGas",
+      "count": 1
+    },
+    {
+      "method": "eth_getTransactionCount",
+      "count": 1
+    },
+    {
+      "method": "eth_getTransactionReceipt",
+      "count": 1
+    }
+  ],
+  "rpc_per_payment": 1.0306276150627616,
+  "rpc_per_second": 203.71602948162632,
+  "rpc_total": 12316,
+  "send": "async",
+  "send_window_s": 59.9953676,
+  "settled_per_2s": [
+    51,
+    404,
+    406,
+    356,
+    436,
+    407,
+    402,
+    354,
+    422,
+    404,
+    0,
+    0,
+    0,
+    812,
+    810,
+    737,
+    406,
+    406,
+    404,
+    363,
+    405,
+    405,
+    405,
+    406,
+    406,
+    407,
+    356,
+    422,
+    405,
+    403,
+    350
+  ],
+  "slow_payments": 1865,
+  "success": 11950,
+  "success_rate": 0.9958333333333333,
+  "throughput_tps": 197.66211045026265,
+  "token_transfers": 11950,
+  "unpaid": 50,
+  "wall_s": 60.4567055,
+  "wallet_pauses": 1,
+  "wallets": 1,
+  "wallets_used": 1,
+  "worst_latency_s": 8.3234444
+}

@@ -1,0 +1,90 @@
+{
+  "all_verified_s": 2.5885375,
+  "avg_batch_size": 98.36065573770492,
+  "avg_wallet_hold_s": 0,
+  "batch_wait_s": 0.25,
+  "batches": 61,
+  "blocks": 6,
+  "bump_after_s": 30,
+  "bumps": 0,
+  "burst": 6000,
+  "drain_s": 11.3548035,
+  "gas_per_payment": 48722.992,
+  "label": "n6000-b2-batch-1w-open-r3",
+  "latency_p50_s": 5.624302,
+  "latency_p95_s": 9.6005029,
+  "latency_p99_s": 11.3548035,
+  "max_pending": 100000,
+  "mode": "batch",
+  "outcomes": {
+    "ok": 6000
+  },
+  "payee_received_payments": 6000,
+  "payments": 6000,
+  "peak_open_http": 65,
+  "peak_pending_per_wallet": 49,
+  "per_block": [
+    {
+      "block": 4,
+      "gas_used_pct": 97.06536,
+      "payments": 1200
+    },
+    {
+      "block": 5,
+      "gas_used_pct": 97.25314,
+      "payments": 1200
+    },
+    {
+      "block": 6,
+      "gas_used_pct": 92.413,
+      "payments": 1136
+    },
+    {
+      "block": 7,
+      "gas_used_pct": 97.63614,
+      "payments": 1200
+    },
+    {
+      "block": 8,
+      "gas_used_pct": 97.63602,
+      "payments": 1200
+    },
+    {
+      "block": 9,
+      "gas_used_pct": 5.23189,
+      "payments": 64
+    }
+  ],
+  "queue_wait_s": 3600,
+  "rpc_by_method": [
+    {
+      "method": "eth_call",
+      "count": 6000
+    },
+    {
+      "method": "eth_sendRawTransaction",
+      "count": 61
+    },
+    {
+      "method": "ws:newHeads notification",
+      "count": 6
+    },
+    {
+      "method": "eth_getBlockReceipts",
+      "count": 6
+    }
+  ],
+  "rpc_per_payment": 1.0121666666666667,
+  "rpc_per_second": 534.8397266408001,
+  "rpc_total": 6073,
+  "send": "async",
+  "send_window_s": 0.3380707,
+  "settle_blocks": 6,
+  "success": 6000,
+  "success_rate": 1,
+  "throughput_tps": 528.4107294327023,
+  "wall_s": 11.3548035,
+  "wallet_pauses": 0,
+  "wallets": 1,
+  "wallets_used": 1
+}

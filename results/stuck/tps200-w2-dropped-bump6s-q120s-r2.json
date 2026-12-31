@@ -1,0 +1,113 @@
+{
+  "avg_batch_size": 50.63291139240506,
+  "avg_wallet_hold_s": 0,
+  "back_to_normal_s": 28.7814811,
+  "batch_wait_s": 0.25,
+  "batches": 237,
+  "blocks": 31,
+  "bump_after_s": 6,
+  "bumps": 1,
+  "dropped_tx_never_mined": true,
+  "duration_s": 60,
+  "fault": "dropped",
+  "fault_at_s": 20.0045677,
+  "gas_per_payment": 49249.54225,
+  "label": "tps200-w2-dropped-bump6s-q120s-r2",
+  "latency_p50_s": 1.2579903,
+  "latency_p95_s": 2.5318331,
+  "latency_p99_s": 7.2170585,
+  "longest_stall_s": 2.2,
+  "max_pending": 16,
+  "mode": "batch",
+  "normal_max_latency_s": 2.3257094,
+  "offered_tps": 200,
+  "outcomes": {
+    "ok": 12000
+  },
+  "paid_once": 12000,
+  "paid_twice": 0,
+  "payee_received_payments": 12000,
+  "payments": 12000,
+  "peak_open_http": 27,
+  "peak_pending_per_wallet": 13,
+  "reported_wrong": 0,
+  "rpc_by_method": [
+    {
+      "method": "eth_call",
+      "count": 12000
+    },
+    {
+      "method": "eth_sendRawTransaction",
+      "count": 250
+    },
+    {
+      "method": "ws:newHeads notification",
+      "count": 31
+    },
+    {
+      "method": "eth_getBlockReceipts",
+      "count": 31
+    },
+    {
+      "method": "txpool_content",
+      "count": 1
+    },
+    {
+      "method": "anvil_dropTransaction",
+      "count": 1
+    },
+    {
+      "method": "eth_getTransactionReceipt",
+      "count": 1
+    }
+  ],
+  "rpc_per_payment": 1.02625,
+  "rpc_per_second": 202.838189358372,
+  "rpc_total": 12315,
+  "send": "async",
+  "send_window_s": 59.9952729,
+  "settled_per_2s": [
+    101,
+    406,
+    404,
+    404,
+    406,
+    402,
+    406,
+    354,
+    409,
+    405,
+    203,
+    203,
+    203,
+    1015,
+    406,
+    356,
+    410,
+    406,
+    411,
+    403,
+    406,
+    407,
+    402,
+    354,
+    416,
+    406,
+    405,
+    405,
+    404,
+    405,
+    277
+  ],
+  "slow_payments": 630,
+  "success": 12000,
+  "success_rate": 1,
+  "throughput_tps": 197.64988000815785,
+  "token_transfers": 12000,
+  "unpaid": 0,
+  "wall_s": 60.7134191,
+  "wallet_pauses": 1,
+  "wallets": 2,
+  "wallets_used": 2,
+  "worst_latency_s": 8.3295577
+}
